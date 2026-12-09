@@ -7,99 +7,33 @@ using System.Windows.Input;
 
 public sealed class RefreshAnimation : FrameworkElement
 {
-    // Each pose describes a ribbon from tail to tip, including its bend and width.
-    private sealed class Pose
-    {
-        public readonly double Time, Width, Opacity;
-        public readonly Point Tail, Bend, Tip;
-
-        public Pose(double time, double tx, double ty, double bx, double by,
-                    double ex, double ey, double width, double opacity)
-        {
-            Time = time;
-            Tail = new Point(tx, ty);
-            Bend = new Point(bx, by);
-            Tip = new Point(ex, ey);
-            Width = width;
-            Opacity = opacity;
-        }
-    }
-
-    private const double Period = 10;
-    private static readonly Pose[] MainFlow = {
-        new Pose(0, 12, 0, 13, 6, 14, 12, 3.8, .83),
-        new Pose(.5, 14, -2, 15, 0, 16, 2, 2.8, .14),
-        new Pose(.56, 23, 36, 24, 35, 25, 34, 3, 0),
-        new Pose(.9, 17, 29, 24, 30, 26, 22, 4.1, 1),
-        new Pose(1.45, 26, 25, 30, 14, 20, 12, 4.7, 1),
-        new Pose(1.9, 24, 12, 9, 6, 12, 23, 5.2, 1),
-        new Pose(2.35, 11, 19, 9, 32, 24, 26, 4.3, 1),
-        new Pose(2.68, 11, 21, 12, 31, 19, 27, 3.7, .94),
-        new Pose(3.12, 13, 12, 25, 11, 29, 20, 4.6, 1),
-        new Pose(3.55, 22, 10, 30, 8, 26, 18, 3.8, .94),
-        new Pose(4.05, 29, 14, 32, 22, 25, 26, 4.4, .94),
-        new Pose(4.55, 24, 25, 28, 29, 30, 34, 3.1, .52),
-        new Pose(4.95, 29, 36, 30, 38, 31, 40, 2.6, 0),
-        new Pose(5.12, 18, 40, 18, 38, 19, 36, 3.0, 0),
-        new Pose(5.58, 13, 27, 21, 32, 26, 23, 4.3, 1),
-        new Pose(6.08, 12, 22, 9, 9, 25, 12, 4.8, 1),
-        new Pose(6.5, 10, 21, 12, 8, 25, 12, 4.9, 1),
-        new Pose(7.05, 13, 22, 14, 31, 25, 25, 4.9, 1),
-        new Pose(7.5, 25, 17, 24, 7, 11, 14, 4.2, .98),
-        new Pose(8.02, 14, 12, 10, 6, 8, 3, 3.7, .68),
-        new Pose(8.43, 7, -1, 6, -2, 5, -3, 2.8, 0),
-        new Pose(8.52, 16, 40, 15, 37, 14, 35, 3, 0),
-        new Pose(9.02, 12, 23, 12, 31, 25, 27, 4.1, 1),
-        new Pose(9.48, 18, 27, 26, 33, 28, 23, 4.3, .92),
-        new Pose(9.7, 28, 29, 31, 34, 32, 38, 2.8, 0),
-        new Pose(9.74, 10, -5, 11, -1, 12, 3, 3.2, 0),
-        new Pose(10, 12, 0, 13, 6, 14, 12, 3.8, .83)
-    };
-
-    private static readonly Pose[] Companion = {
-        new Pose(0, 23, 26, 26, 30, 29, 32, 3.5, .61),
-        new Pose(.62, 24, 35, 25, 38, 26, 40, 2.7, 0),
-        new Pose(2.05, 21, 27, 24, 27, 26, 24, 2.8, 0),
-        new Pose(2.66, 23, 23, 26, 29, 30, 26, 3.6, .95),
-        new Pose(3.14, 27, 16, 31, 20, 34, 21, 3.7, .72),
-        new Pose(3.48, 34, 11, 37, 10, 39, 9, 2.5, 0),
-        new Pose(6.08, 23, 10, 26, 9, 29, 7, 3, 0),
-        new Pose(6.54, 23, 13, 29, 10, 31, 5, 4.1, .72),
-        new Pose(7.02, 16, 15, 17, 22, 24, 23, 3.8, .90),
-        new Pose(7.54, 11, 13, 7, 19, 1, 16, 3.0, .66),
-        new Pose(7.91, -1, 15, -3, 15, -5, 14, 2.5, 0),
-        new Pose(9.05, 28, 25, 30, 22, 32, 21, 2.8, 0),
-        new Pose(9.56, 26, 23, 30, 21, 31, 18, 3.6, .78),
-        new Pose(10, 23, 26, 26, 30, 29, 32, 3.5, .61)
-    };
-
     // Spatial frequency, travel direction, lobes, and palette give each surface its own motion.
     private struct Wave
     {
-        public readonly double Cycles, Speed, Lift, Braid, Hue, Offset;
+        public readonly double Cycles, Speed, Lift, Harmonic, Hue, Offset;
 
-        public Wave(double cycles, double speed, double lift, double braid, double hue, double offset)
+        public Wave(double cycles, double speed, double lift, double harmonic, double hue, double offset)
         {
-            Cycles = cycles; Speed = speed; Lift = lift; Braid = braid; Hue = hue; Offset = offset;
+            Cycles = cycles; Speed = speed; Lift = lift; Harmonic = harmonic; Hue = hue; Offset = offset;
         }
 
         public Wave Toward(Wave other, double amount)
         {
             return new Wave(Mix(Cycles, other.Cycles, amount), Mix(Speed, other.Speed, amount),
-                Mix(Lift, other.Lift, amount), Mix(Braid, other.Braid, amount),
+                Mix(Lift, other.Lift, amount), Mix(Harmonic, other.Harmonic, amount),
                 Mix(Hue, other.Hue, amount), Mix(Offset, other.Offset, amount));
         }
     }
 
     private static readonly Wave[] Profiles = {
-        new Wave(.9, 1.8, 3.2, .40,  .00, 0),   // Refresh: the original ribbon poses.
-        new Wave(1.7, 2.4, 3.4, .58,  .02, .7),  // Search: a fast double ripple.
-        new Wave(.92, -1.7, 5.3, .18, .18, 1.2), // Allow: a broad green swell.
-        new Wave(1.3,  1.8, 4.7, .85,-.16, 2.1), // Block: two converging red crests.
-        new Wave(.8,   1.2, 4.2, .20, .09, .3),  // Application: a long tide.
-        new Wave(2.1, -2.7, 2.8, .70, .03, 1.5), // PID: close, quick echoes.
-        new Wave(1.35, 1.3, 3.3, .35, .06, 2.8), // Path: rolling bands.
-        new Wave(1.8,  2.0, 3.7, .90,-.05, 2)   // Internet: a braided pulse.
+        new Wave(.90,  1.65,  .96, .12,  .00, 0),   // Refresh: a compact, rolling crest.
+        new Wave(1.20, 1.65,  .82, .26,  .04, .7),  // Search: a soft swell and its echo.
+        new Wave(.67, -1.15, 1.05, .09,  .16, 1.2), // Allow: a broad green tide.
+        new Wave(1.05, 1.90, 1.12, .38, -.15, 2.1), // Block: a steeper red swell.
+        new Wave(.73,  1.08,  .85, .12,  .09, .3),  // Application: a slow roll.
+        new Wave(1.48,-1.92,  .69, .16,  .03, 1.5), // PID: a quick double crest.
+        new Wave(1.35, 1.30,  .81, .21,  .06, 2.8), // Path: two overlapping swells.
+        new Wave(.94,  1.73,  .92, .32, -.05, 2)    // Internet: a rising pulse.
     };
 
     private readonly DrawingVisual visual = new DrawingVisual();
@@ -109,7 +43,7 @@ public sealed class RefreshAnimation : FrameworkElement
     private Rect bounds;
     private Point magnet = new Point(.5, .5);
     private Wave wave = Profiles[0];
-    private double spread, phase = 1.9, travel, waveMotion;
+    private double spread, travel, waveMotion;
     private TimeSpan? previousFrame;
     private bool rendering;
 
@@ -254,87 +188,102 @@ public sealed class RefreshAnimation : FrameworkElement
         wave = wave.Toward(Profiles[profile], morph);
         spread = Mix(spread, stretch, morph);
         travel = Mix(travel, target == refresh ? 0 : 1, move);
-        waveMotion += dt * wave.Speed;
-        phase = (phase + dt) % Period;
+        waveMotion = (waveMotion + dt * wave.Speed) % (2 * Math.PI);
         glyph.Opacity = .62 * travel;
 
         using (DrawingContext dc = visual.RenderOpen())
         {
             dc.PushClip(new RectangleGeometry(bounds, 9, 9));
-            DrawFlow(dc, MainFlow, motion ? phase : 1.9, 0);
-            DrawFlow(dc, Companion, motion ? phase : 1.9, 1);
+            DrawWater(dc, motion ? waveMotion : .7);
             dc.Pop();
         }
     }
 
-    private void DrawFlow(DrawingContext dc, Pose[] poses, double time, int ribbon)
+    private void DrawWater(DrawingContext dc, double phase)
     {
-        int i = 0;
-        while (i < poses.Length - 2 && time > poses[i + 1].Time) i++;
-        Pose a = poses[i], b = poses[i + 1];
-        double t = (time - a.Time) / (b.Time - a.Time);
-        double opacity = Mix(Mix(a.Opacity, b.Opacity, t), ribbon == 0 ? .81 : .54, spread);
-        if (opacity < .005) return;
+        double compactWidth = Math.Min(29, bounds.Width * .78);
+        double x = Mix(bounds.X + (bounds.Width - compactWidth) * .5 + (magnet.X - .5) * 5, bounds.X, spread);
+        double width = Mix(compactWidth, bounds.Width, spread);
+        double height = Mix(Math.Min(21, bounds.Height * .70), bounds.Height * .35, spread);
+        double bottom = Mix(bounds.Y + bounds.Height * .68 + (magnet.Y - .5) * 4, bounds.Bottom, spread);
+        double peak = Mix(.5, Clamp(magnet.X, .04, .96), Mix(.35, 1, spread));
 
-        Pose previous = i == 0 ? poses[poses.Length - 2] : poses[i - 1];
-        Pose next = i + 2 == poses.Length ? poses[1] : poses[i + 2];
-        double dt = b.Time - a.Time;
-        double incoming = dt / (b.Time - previous.Time + (i == 0 ? Period : 0));
-        double outgoing = dt / (next.Time - a.Time + (i + 2 == poses.Length ? Period : 0));
-        Point tail = Spline(previous.Tail, a.Tail, b.Tail, next.Tail, t, incoming, outgoing);
-        Point bend = Spline(previous.Bend, a.Bend, b.Bend, next.Bend, t, incoming, outgoing);
-        Point tip = Spline(previous.Tip, a.Tip, b.Tip, next.Tip, t, incoming, outgoing);
-        double width = Mix(a.Width, b.Width, t);
-        double scale = Math.Min(1, Math.Min(bounds.Width, bounds.Height) / 40);
-        double peak = Clamp(magnet.X, .04, .96);
+        // Two filled surfaces share a base. The far one carries the soft reflection of the near crest.
+        var fade = new LinearGradientBrush {
+            MappingMode = BrushMappingMode.Absolute,
+            StartPoint = new Point(x, bottom - height),
+            EndPoint = new Point(x, bottom)
+        };
+        fade.GradientStops.Add(new GradientStop(Colors.White, 0));
+        fade.GradientStops.Add(new GradientStop(Colors.White, .28));
+        fade.GradientStops.Add(new GradientStop(Color.FromArgb(153, 255, 255, 255), .66));
+        fade.GradientStops.Add(new GradientStop(Colors.Transparent, 1));
 
-        var shape = new StreamGeometry();
-        using (var ctx = shape.Open())
-        {
-            const int count = 104;
-            for (int j = 0; j < count; j++)
-            {
-                double angle = 2 * Math.PI * j / count;
-                double u = (1 - Math.Cos(angle)) * .5;
-                Point left = tail + (bend - tail) * u;
-                Point right = bend + (tip - bend) * u;
-                Point center = left + (right - left) * u;
-                Vector tangent = right - left;
-                if (tangent.LengthSquared < .000001) tangent = tip - tail;
-                double radius = width * Math.Sin(angle) * (1.2 - .3 * u);
-                Vector normal = new Vector(-tangent.Y, tangent.X) / Math.Max(.001, tangent.Length);
-                Point edge = center + normal * radius;
-                Point compact = new Point(bounds.Width * .5 + (edge.X - 19) * scale + (magnet.X - .5) * 7 * scale,
-                                          bounds.Height * .5 + (edge.Y - 19) * scale + (magnet.Y - .5) * 7 * scale);
+        dc.PushOpacityMask(fade);
+        var colors = WaterColors(peak, phase, false);
+        var reflected = Surface(x, bottom, width, height, peak, phase, true, null);
+        dc.PushOpacity(.42);
+        dc.DrawGeometry(colors, null, reflected);
+        dc.Pop();
 
-                double delta = u - peak;
-                double attraction = Math.Exp(-delta * delta * 42);
-                double rhythm = 2 * Math.PI * (wave.Cycles * u) + waveMotion + wave.Offset;
-                double y = Math.Sin(rhythm + ribbon * 1.38) * wave.Lift
-                         + Math.Sin((u * 16) - waveMotion * .68) * wave.Braid * (ribbon == 0 ? 1.5 : -2.8)
-                         - attraction * (2.5 + (1 - magnet.Y) * 3);
-                double baseline = bounds.Height * (.866 + .071 * Math.Tanh(y / 5));
-                double thickness = Math.Min((ribbon == 0 ? 1.65 : 1.05) + attraction * 1.25, bounds.Height * .046);
-                // Compress the crests into the lower edge so the labels stay legible.
-                Point wide = new Point(u * bounds.Width, baseline + thickness * Math.Sin(angle));
-                Point point = new Point(bounds.X + Mix(compact.X, wide.X, spread), bounds.Y + Mix(compact.Y, wide.Y, spread));
-                if (j == 0) ctx.BeginFigure(point, true, true);
-                else ctx.LineTo(point, true, true);
-            }
-        }
-
-        double centerStop = Clamp(Mix(.52, peak, spread) + .09 * Math.Sin(time * Math.PI / 5 + ribbon), .12, .88);
-        var brush = new LinearGradientBrush { StartPoint = new Point(0, .6), EndPoint = new Point(1, .4) };
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 61, 64), 0));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 125, 51), centerStop * .58));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(255, 213, 91), centerStop));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(176, 235, 83), Mix(centerStop, 1, .52 - wave.Hue)));
-        brush.GradientStops.Add(new GradientStop(Color.FromRgb(48, 239, 115), 1));
-        dc.PushOpacity(opacity);
-        dc.DrawGeometry(brush, null, shape);
+        var crest = new StreamGeometry();
+        var surface = Surface(x, bottom, width, height, peak, phase, false, crest);
+        dc.DrawGeometry(colors, null, surface);
+        dc.DrawGeometry(null, new Pen(WaterColors(peak, phase, true), .85), crest);
         dc.Pop();
     }
 
+    private StreamGeometry Surface(double x, double bottom, double width, double height, double peak,
+                                   double phase, bool reflection, StreamGeometry crest)
+    {
+        var shape = new StreamGeometry();
+        using (var fill = shape.Open())
+        using (var edge = crest == null ? null : crest.Open())
+        {
+            const int steps = 64;
+            for (int i = 0; i <= steps; i++)
+            {
+                double u = (double)i / steps;
+                double cycle = 2 * Math.PI * wave.Cycles * u + wave.Offset;
+                double tide = Math.Cos(cycle + phase + (reflection ? 1.35 : 0));
+                double harmonic = Math.Sin(2 * cycle + 2 * phase) * wave.Harmonic;
+                double fromPointer = (u - peak) * 3.2;
+                double pull = Math.Exp(-fromPointer * fromPointer) * (.17 + (1 - magnet.Y) * .11);
+                double rise = (reflection ? .64 : .53) + .22 * wave.Lift * (tide + harmonic) + pull;
+                double compactEdge = Math.Pow(Math.Sin(Math.PI * u), .55);
+                double waterline = Clamp(rise, .20, .92) * Mix(compactEdge, 1, spread);
+                var point = new Point(x + u * width, bottom - height * waterline);
+                if (i == 0)
+                {
+                    fill.BeginFigure(point, true, true);
+                    if (edge != null) edge.BeginFigure(point, false, false);
+                }
+                else
+                {
+                    fill.LineTo(point, true, true);
+                    if (edge != null) edge.LineTo(point, true, true);
+                }
+            }
+
+            fill.LineTo(new Point(x + width, bottom), true, false);
+            fill.LineTo(new Point(x, bottom), true, false);
+        }
+        return shape;
+    }
+
+    private Brush WaterColors(double peak, double phase, bool highlight)
+    {
+        double amber = Clamp(Mix(.48, peak, .45) - wave.Hue + .065 * Math.Sin(phase), .24, .76);
+        byte alpha = highlight ? (byte)192 : (byte)232;
+        var brush = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 0) };
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 246, 48, 69), 0));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 255, 132, 62), amber * .58));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 255, 209, 113), amber));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 181, 232, 102), Mix(amber, 1, .52)));
+        brush.GradientStops.Add(new GradientStop(Color.FromArgb(alpha, 59, 224, 142), 1));
+        if (highlight) brush.Opacity = .75;
+        return brush;
+    }
     private static double Clamp(double value, double min, double max)
     {
         return Math.Max(min, Math.Min(max, value));
@@ -348,13 +297,5 @@ public sealed class RefreshAnimation : FrameworkElement
     private static double Smooth(double amount)
     {
         return amount * amount * (3 - 2 * amount);
-    }
-    private static Point Spline(Point prev, Point a, Point b, Point next, double t,
-                                double incoming, double outgoing)
-    {
-        double s = 1 - t;
-        return a + (b - a) * (t * t * (3 - 2 * t))
-                 + (b - prev) * (incoming * t * s * s)
-                 - (next - a) * (outgoing * t * t * s);
     }
 }
