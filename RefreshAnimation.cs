@@ -44,6 +44,7 @@ public sealed class RefreshAnimation : FrameworkElement
     private Point magnet = new Point(.5, .5);
     private Wave wave = Profiles[0];
     private double spread, travel, waveMotion;
+    private double resizeDisplacement, resizeVelocity;
     private TimeSpan? previousFrame;
     private bool rendering;
 
@@ -77,6 +78,7 @@ public sealed class RefreshAnimation : FrameworkElement
             block = (FrameworkElement)window.FindName("BlockButton"),
             glyph = (FrameworkElement)window.FindName("RefreshGlyph")
         };
+        window.SizeChanged += (sender, e) => flow.OnWindowResize(e);
 
         // The overlay and every hover target share the root's layout coordinates.
         Grid.SetRowSpan(flow, root.RowDefinitions.Count);
@@ -111,7 +113,34 @@ public sealed class RefreshAnimation : FrameworkElement
         rendering = active;
         previousFrame = null;
         if (active) CompositionTarget.Rendering += RenderFrame;
-        else CompositionTarget.Rendering -= RenderFrame;
+        else
+        {
+            CompositionTarget.Rendering -= RenderFrame;
+            resizeDisplacement = 0;
+            resizeVelocity = 0;
+        }
+    }
+
+    private void OnWindowResize(SizeChangedEventArgs e)
+    {
+        if (!rendering || !SystemParameters.ClientAreaAnimation || e.PreviousSize.Width <= 0 || e.PreviousSize.Height <= 0)
+            return;
+
+        double widthChange = (e.NewSize.Width - e.PreviousSize.Width) / e.PreviousSize.Width;
+        double heightChange = (e.NewSize.Height - e.PreviousSize.Height) / e.PreviousSize.Height;
+        resizeVelocity = Clamp(resizeVelocity + (widthChange + heightChange * .5) * 2.4, -1.5, 1.5);
+    }
+
+    private void UpdateResizeMotion(double elapsed)
+    {
+        // Small fixed steps keep the damped spring stable at different frame rates.
+        while (elapsed > 0)
+        {
+            double step = Math.Min(elapsed, 1.0 / 120);
+            resizeVelocity += (-42 * resizeDisplacement - 10 * resizeVelocity) * step;
+            resizeDisplacement = Clamp(resizeDisplacement + resizeVelocity * step, -.12, .12);
+            elapsed -= step;
+        }
     }
 
     private void RenderFrame(object sender, EventArgs e)
@@ -120,6 +149,7 @@ public sealed class RefreshAnimation : FrameworkElement
         if (time == previousFrame) return;
         double dt = previousFrame.HasValue ? Clamp((time - previousFrame.Value).TotalSeconds, 0, .05) : 0;
         previousFrame = time;
+        UpdateResizeMotion(dt);
         DrawFrame(dt);
     }
 
@@ -213,7 +243,7 @@ public sealed class RefreshAnimation : FrameworkElement
         double compactWidth = Math.Min(29, bounds.Width * .78);
         double x = Mix(bounds.X + (bounds.Width - compactWidth) * .5 + (magnet.X - .5) * 5, bounds.X, spread);
         double width = Mix(compactWidth, bounds.Width, spread);
-        double height = Mix(Math.Min(21, bounds.Height * .70), bounds.Height * .35, spread);
+        double height = Mix(Math.Min(21, bounds.Height * .70), bounds.Height * .35, spread) * (1 + resizeDisplacement);
         double bottom = Mix(bounds.Y + bounds.Height * .68 + (magnet.Y - .5) * 4, bounds.Bottom, spread);
         double peak = Mix(.5, Clamp(magnet.X, .04, .96), Mix(.35, 1, spread));
 
@@ -258,7 +288,8 @@ public sealed class RefreshAnimation : FrameworkElement
                 double harmonic = Math.Sin(2 * cycle + 2 * phase) * wave.Harmonic;
                 double fromPointer = (u - peak) * 3.2;
                 double pull = Math.Exp(-fromPointer * fromPointer) * (.17 + (1 - magnet.Y) * .11);
-                double rise = (reflection ? .64 : .53) + .22 * wave.Lift * (tide + harmonic) + pull;
+                double slosh = resizeDisplacement * Math.Cos(Math.PI * u) * 1.4;
+                double rise = (reflection ? .64 : .53) + .22 * wave.Lift * (tide + harmonic) + pull + slosh;
                 double compactEdge = Math.Pow(Math.Sin(Math.PI * u), .55);
                 double waterline = Clamp(rise, .20, .92) * Mix(compactEdge, 1, spread);
                 var point = new Point(x + u * width, bottom - height * waterline);
