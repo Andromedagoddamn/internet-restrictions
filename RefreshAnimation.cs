@@ -59,6 +59,15 @@ public sealed class RefreshAnimation : FrameworkElement
     public static void Attach(Window window)
     {
         var root = (Grid)window.FindName("AnimationRoot");
+        var layoutScale = new ScaleTransform(1, 1);
+        root.LayoutTransform = layoutScale;
+        Action resize = delegate {
+            double scale = Clamp(Math.Min(window.ActualWidth / 1080.0, window.ActualHeight / 700.0), .85, 1.15);
+            layoutScale.ScaleX = scale;
+            layoutScale.ScaleY = scale;
+        };
+        window.SizeChanged += (sender, e) => resize();
+        window.Loaded += (sender, e) => resize();
         var flow = new RefreshAnimation {
             window = window,
             root = root,
