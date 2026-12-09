@@ -4,6 +4,8 @@ A lightweight Windows utility that lets you block or restore network access for 
 
 On Windows 11 22H2 or later, the window uses the system's acrylic backdrop when transparency effects are enabled. Other configurations use a solid dark background.
 
+The refresh animation follows the pointer between the search field, action buttons, and list cells. It spreads into a red-to-green wave across wide controls, with a different rhythm for each control and column. It respects the Windows animation setting.
+
 **[Download for Windows](https://github.com/Andromedagoddamn/internet-restrictions/releases/latest/download/InternetRestrictions.exe)**
 
 ![Main window showing the application list and access control buttons](docs/screenshots/applications.png)
@@ -22,7 +24,7 @@ Saved blocked applications remain in the list even when they are not running; th
 <details>
 <summary>View window after blocking an app</summary>
 
-![The notepad application with the Blocked status](docs/screenshots/blocked.png)
+![The mspaint application with the Blocked status](docs/screenshots/blocked.png)
 
 Both screenshots show the interface with a sample list of processes.
 
