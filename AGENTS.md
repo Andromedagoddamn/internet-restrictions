@@ -8,7 +8,20 @@
 - Name builds sequentially: `InternetRestrictions1.exe`, `InternetRestrictions2.exe`, `InternetRestrictions3.exe`, etc.
 - Build command:
   ```powershell
-  C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /win32manifest:app.manifest /out:builds\InternetRestrictions<N>.exe InternetRestrictions.cs
+  $framework = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+  New-Item -ItemType Directory -Force builds | Out-Null
+  $buildNumbers = @(Get-ChildItem builds -Filter 'InternetRestrictions*.exe' | ForEach-Object {
+    if ($_.BaseName -match '^InternetRestrictions(\d+)$') { [int]$Matches[1] }
+  })
+  $buildNumber = if ($buildNumbers.Count) { ($buildNumbers | Measure-Object -Maximum).Maximum + 1 } else { 1 }
+  if (Test-Path "builds\InternetRestrictions$buildNumber.exe") { throw "Build already exists" }
+  & "$framework\csc.exe" /nologo /target:winexe /win32manifest:app.manifest `
+    "/out:builds\InternetRestrictions$buildNumber.exe" /resource:MainWindow.xaml,MainWindow.xaml `
+    /resource:AppearanceWindow.xaml,AppearanceWindow.xaml `
+    "/reference:$framework\WPF\PresentationFramework.dll" `
+    "/reference:$framework\WPF\PresentationCore.dll" `
+    "/reference:$framework\WPF\WindowsBase.dll" `
+    "/reference:$framework\System.Xaml.dll" InternetRestrictions.cs SmoothScroll.cs AppearanceSettings.cs RefreshAnimation.cs
   ```
 
 ## GitHub Releases
