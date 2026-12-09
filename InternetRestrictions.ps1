@@ -7,7 +7,7 @@ function Assert-Admin {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
-        [System.Windows.MessageBox]::Show('Запустите программу от имени администратора.','Нужны права администратора','OK','Warning') | Out-Null
+        [System.Windows.MessageBox]::Show('Please run the program as Administrator.','Administrator Privileges Required','OK','Warning') | Out-Null
         exit
     }
 }
@@ -49,14 +49,14 @@ function Set-Blocked($path, $block) {
 Assert-Admin
 
 [xml]$xaml = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Ограничения интернета" Height="560" Width="980" WindowStartupLocation="CenterScreen">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="Internet Restrictions" Height="560" Width="980" WindowStartupLocation="CenterScreen">
   <Grid Margin="12">
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <DockPanel Margin="0,0,0,10"><TextBlock Text="Запущенные приложения" FontSize="20" FontWeight="SemiBold"/><Button Name="Refresh" Content="Обновить" Width="100" Height="28" DockPanel.Dock="Right"/></DockPanel>
+    <DockPanel Margin="0,0,0,10"><TextBlock Text="Running Applications" FontSize="20" FontWeight="SemiBold"/><Button Name="Refresh" Content="Refresh" Width="100" Height="28" DockPanel.Dock="Right"/></DockPanel>
     <DataGrid Name="Apps" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False">
-      <DataGrid.Columns><DataGridTextColumn Header="Приложение" Binding="{Binding Name}" Width="180"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="80"/><DataGridTextColumn Header="Путь" Binding="{Binding Path}" Width="*"/><DataGridCheckBoxColumn Header="Интернет заблокирован" Binding="{Binding Blocked}" Width="180"/></DataGrid.Columns>
+      <DataGrid.Columns><DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="180"/><DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="80"/><DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"/><DataGridCheckBoxColumn Header="Internet Blocked" Binding="{Binding Blocked}" Width="180"/></DataGrid.Columns>
     </DataGrid>
-    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0"><Button Name="Block" Content="Запретить интернет" Width="170" Height="32" Margin="0,0,8,0"/><Button Name="Unblock" Content="Разрешить интернет" Width="170" Height="32"/><TextBlock Name="Status" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="Gray"/></StackPanel>
+    <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0"><Button Name="Block" Content="Block Internet" Width="170" Height="32" Margin="0,0,8,0"/><Button Name="Unblock" Content="Allow Internet" Width="170" Height="32"/><TextBlock Name="Status" VerticalAlignment="Center" Margin="15,0,0,0" Foreground="Gray"/></StackPanel>
   </Grid>
 </Window>
 '@
@@ -71,11 +71,11 @@ function Refresh-Apps {
         $_ | Add-Member -NotePropertyName Blocked -NotePropertyValue ($blockedPaths.Contains($_.Path)) -PassThru
     })
     $apps.ItemsSource = @($rows)
-    $status.Text = "Найдено приложений: $($rows.Count)"
+    $status.Text = "Applications found: $($rows.Count)"
 }
 
 $refresh.Add_Click({ Refresh-Apps })
-$block.Add_Click({ if ($apps.SelectedItem) { Set-Blocked $apps.SelectedItem.Path $true; Refresh-Apps; $status.Text = 'Доступ запрещён' } })
-$unblock.Add_Click({ if ($apps.SelectedItem) { Set-Blocked $apps.SelectedItem.Path $false; Refresh-Apps; $status.Text = 'Доступ разрешён' } })
+$block.Add_Click({ if ($apps.SelectedItem) { Set-Blocked $apps.SelectedItem.Path $true; Refresh-Apps; $status.Text = 'Internet access blocked' } })
+$unblock.Add_Click({ if ($apps.SelectedItem) { Set-Blocked $apps.SelectedItem.Path $false; Refresh-Apps; $status.Text = 'Internet access allowed' } })
 Refresh-Apps
 $window.ShowDialog() | Out-Null

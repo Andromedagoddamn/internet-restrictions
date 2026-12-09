@@ -35,14 +35,14 @@ internal static class Program
 
         public MainForm()
         {
-            Text = "Ограничения интернета";
+            Text = "Internet Restrictions";
             Width = 1000;
             Height = 620;
             StartPosition = FormStartPosition.CenterScreen;
             MinimumSize = new Size(760, 420);
 
-            var title = new Label { Text = "Запущенные приложения", Font = new Font("Segoe UI", 16, FontStyle.Bold), AutoSize = true, Left = 14, Top = 14 };
-            var refresh = Button("Обновить", 110);
+            var title = new Label { Text = "Running Applications", Font = new Font("Segoe UI", 16, FontStyle.Bold), AutoSize = true, Left = 14, Top = 14 };
+            var refresh = Button("Refresh", 110);
             refresh.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             refresh.Left = ClientSize.Width - 124;
             refresh.Top = 12;
@@ -60,18 +60,18 @@ internal static class Program
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             grid.AutoGenerateColumns = false;
             grid.RowHeadersVisible = false;
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Приложение", DataPropertyName = "Name", Width = 180 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Application", DataPropertyName = "Name", Width = 180 });
             grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "PID", DataPropertyName = "PID", Width = 75 });
-            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Путь", DataPropertyName = "Path", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
-            grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Интернет заблокирован", DataPropertyName = "Blocked", Width = 175 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Path", DataPropertyName = "Path", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
+            grid.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "Internet Blocked", DataPropertyName = "Blocked", Width = 175 });
 
-            var block = Button("Запретить интернет", 170);
+            var block = Button("Block Internet", 170);
             block.Left = 14;
             block.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             block.Top = ClientSize.Height - 52;
             block.Click += (s, e) => ChangeSelected(true);
 
-            var unblock = Button("Разрешить интернет", 170);
+            var unblock = Button("Allow Internet", 170);
             unblock.Left = 194;
             unblock.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             unblock.Top = ClientSize.Height - 52;
@@ -96,7 +96,7 @@ internal static class Program
         {
             try
             {
-                status.Text = "Загрузка…";
+                status.Text = "Loading…";
                 Cursor = Cursors.WaitCursor;
                 var blocked = GetBlockedPaths();
                 var rows = new List<AppRow>();
@@ -111,7 +111,7 @@ internal static class Program
                     finally { process.Dispose(); }
                 }
                 grid.DataSource = rows.GroupBy(x => x.Path, StringComparer.OrdinalIgnoreCase).Select(x => x.First()).ToList();
-                status.Text = "Найдено приложений: " + grid.Rows.Count;
+                status.Text = "Applications found: " + grid.Rows.Count;
             }
             catch (Exception ex) { ShowError(ex); }
             finally { Cursor = Cursors.Default; }
@@ -126,7 +126,7 @@ internal static class Program
             {
                 SetBlocked(row.Path, block);
                 RefreshApps();
-                status.Text = block ? "Доступ запрещён" : "Доступ разрешён";
+                status.Text = block ? "Internet access blocked" : "Internet access allowed";
             }
             catch (Exception ex) { ShowError(ex); }
         }
@@ -164,7 +164,7 @@ internal static class Program
         {
             dynamic rule = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FWRule"));
             rule.Name = name;
-            rule.Description = "Создано программой Internet Restrictions";
+            rule.Description = "Created by Internet Restrictions";
             rule.ApplicationName = path;
             rule.Protocol = 256;
             rule.Direction = direction;
@@ -190,7 +190,7 @@ internal static class Program
 
         private static void ShowError(Exception ex)
         {
-            MessageBox.Show(ex.Message, "Ошибка", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show(ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 }

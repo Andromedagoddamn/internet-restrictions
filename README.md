@@ -1,33 +1,39 @@
 ﻿# Internet Restrictions
 
-Утилита для Windows, которая позволяет отключить доступ к сети у выбранного приложения и вернуть его одним нажатием. Использует встроенный брандмауэр Windows.
+A lightweight Windows utility that lets you block or restore network access for any running application with a single click, using the built-in Windows Firewall.
 
-**[Скачать для Windows](https://github.com/Andromedagoddamn/internet-restrictions/releases/latest/download/InternetRestrictions.exe)**
+**[Download for Windows](https://github.com/Andromedagoddamn/internet-restrictions/releases/latest/download/InternetRestrictions.exe)**
 
-![Главное окно со списком приложений и кнопками управления доступом](docs/screenshots/applications.png)
+![Main window showing the application list and access control buttons](docs/screenshots/applications.png)
 
-## Как пользоваться
+## How to Use
 
-1. Запустите **InternetRestrictions.exe** и подтвердите запрос прав администратора.
-2. Выберите приложение по имени и пути к файлу. Если вы только что его запустили, нажмите **Обновить**.
-3. Нажмите **Запретить интернет**. Галочка в последнем столбце показывает, что утилита обнаружила правило блокировки.
-4. Чтобы снять ограничение, выберите то же приложение и нажмите **Разрешить интернет**.
+1. Run **InternetRestrictions.exe** (or the latest build from `builds/`) and approve the administrator elevation prompt.
+2. Select an application by its process name and executable path. If you just launched it, click **Refresh**.
+3. Click **Block Internet**. The checkbox in the last column indicates that a firewall block rule is active.
+4. To restore access, select the same application and click **Allow Internet**.
 
-Правила действуют для входящих и исходящих соединений, включая локальную сеть, и сохраняются после закрытия окна. Блокировка привязана к пути EXE и распространяется на все экземпляры приложения. Если после обновления путь изменился, создайте правило для нового файла.
+Rules apply to both inbound and outbound traffic (including local network) and persist after closing the window. Blocking is tied to the `.exe` file path and applies to all instances of the application. If an app updates and its executable path changes, create a new rule for the updated file.
 
 <details>
-<summary>Посмотреть окно после блокировки</summary>
+<summary>View window after blocking an app</summary>
 
-![У приложения notepad установлен флажок блокировки](docs/screenshots/blocked.png)
+![The notepad application with the Internet Blocked checkbox checked](docs/screenshots/blocked.png)
 
-На обоих снимках показан интерфейс программы с демонстрационным списком процессов.
+Both screenshots show the interface with a sample list of processes.
 
 </details>
 
-## Запуск PowerShell-версии
+## Running the PowerShell Version
 
-Откройте Windows PowerShell от имени администратора в папке проекта и выполните команду.
+Open Windows PowerShell as Administrator in the project directory and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\InternetRestrictions.ps1
+```
+
+## Building from Source
+
+```powershell
+C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /target:winexe /win32manifest:app.manifest /out:builds\InternetRestrictions1.exe InternetRestrictions.cs
 ```
