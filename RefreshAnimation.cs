@@ -1,146 +1,178 @@
-﻿using System;
-using System.Diagnostics;
+using System;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
 
-public sealed class RefreshAnimation : Adorner
+public sealed class RefreshAnimation : FrameworkElement
 {
-    private readonly Window window;
-    private readonly FrameworkElement refresh;
-    private FrameworkElement target;
-    private readonly Stopwatch clock = Stopwatch.StartNew();
-    private TimeSpan previous;
-    private Point position;
-    private bool positioned;
-    private double kind;
-    private double currentKind;
-    private bool running;
-
-    private RefreshAnimation(UIElement adorned, Window owner) : base(adorned)
+    // Each pose describes a ribbon from tail to tip, including its bend and width.
+    private sealed class Pose
     {
-        window = owner;
-        refresh = (FrameworkElement)owner.FindName("RefreshButton");
-        target = refresh;
-        IsHitTestVisible = false;
-        ClipToBounds = true;
-        owner.PreviewMouseMove += OnMouseMove;
-        owner.MouseLeave += delegate { SetTarget(refresh, 0); };
-        owner.StateChanged += delegate { UpdateRendering(); };
-        owner.IsVisibleChanged += delegate { UpdateRendering(); };
-        owner.Closed += delegate { Stop(); SystemParameters.StaticPropertyChanged -= SettingsChanged; };
-        SystemParameters.StaticPropertyChanged += SettingsChanged;
-        UpdateRendering();
+        public readonly double Time, Width, Opacity;
+        public readonly Point Tail, Bend, Tip;
+
+        public Pose(double time, double tx, double ty, double bx, double by,
+                    double ex, double ey, double width, double opacity)
+        {
+            Time = time;
+            Tail = new Point(tx, ty);
+            Bend = new Point(bx, by);
+            Tip = new Point(ex, ey);
+            Width = width;
+            Opacity = opacity;
+        }
+    }
+
+    private const double Period = 10;
+    private static readonly Pose[] MainFlow = {
+        new Pose(0, 12, 0, 13, 6, 14, 12, 3.8, .83),
+        new Pose(.5, 14, -2, 15, 0, 16, 2, 2.8, .14),
+        new Pose(.56, 23, 36, 24, 35, 25, 34, 3, 0),
+        new Pose(.9, 17, 29, 24, 30, 26, 22, 4.1, 1),
+        new Pose(1.45, 26, 25, 30, 14, 20, 12, 4.7, 1),
+        new Pose(1.9, 24, 12, 9, 6, 12, 23, 5.2, 1),
+        new Pose(2.35, 11, 19, 9, 32, 24, 26, 4.3, 1),
+        new Pose(2.68, 11, 21, 12, 31, 19, 27, 3.7, .94),
+        new Pose(3.12, 13, 12, 25, 11, 29, 20, 4.6, 1),
+        new Pose(3.55, 22, 10, 30, 8, 26, 18, 3.8, .94),
+        new Pose(4.05, 29, 14, 32, 22, 25, 26, 4.4, .94),
+        new Pose(4.55, 24, 25, 28, 29, 30, 34, 3.1, .52),
+        new Pose(4.95, 29, 36, 30, 38, 31, 40, 2.6, 0),
+        new Pose(5.12, 18, 40, 18, 38, 19, 36, 3.0, 0),
+        new Pose(5.58, 13, 27, 21, 32, 26, 23, 4.3, 1),
+        new Pose(6.08, 12, 22, 9, 9, 25, 12, 4.8, 1),
+        new Pose(6.5, 10, 21, 12, 8, 25, 12, 4.9, 1),
+        new Pose(7.05, 13, 22, 14, 31, 25, 25, 4.9, 1),
+        new Pose(7.5, 25, 17, 24, 7, 11, 14, 4.2, .98),
+        new Pose(8.02, 14, 12, 10, 6, 8, 3, 3.7, .68),
+        new Pose(8.43, 7, -1, 6, -2, 5, -3, 2.8, 0),
+        new Pose(8.52, 16, 40, 15, 37, 14, 35, 3, 0),
+        new Pose(9.02, 12, 23, 12, 31, 25, 27, 4.1, 1),
+        new Pose(9.48, 18, 27, 26, 33, 28, 23, 4.3, .92),
+        new Pose(9.7, 28, 29, 31, 34, 32, 38, 2.8, 0),
+        new Pose(9.74, 10, -5, 11, -1, 12, 3, 3.2, 0),
+        new Pose(10, 12, 0, 13, 6, 14, 12, 3.8, .83)
+    };
+
+    private static readonly Pose[] Companion = {
+        new Pose(0, 23, 26, 26, 30, 29, 32, 3.5, .61),
+        new Pose(.62, 24, 35, 25, 38, 26, 40, 2.7, 0),
+        new Pose(2.05, 21, 27, 24, 27, 26, 24, 2.8, 0),
+        new Pose(2.66, 23, 23, 26, 29, 30, 26, 3.6, .95),
+        new Pose(3.14, 27, 16, 31, 20, 34, 21, 3.7, .72),
+        new Pose(3.48, 34, 11, 37, 10, 39, 9, 2.5, 0),
+        new Pose(6.08, 23, 10, 26, 9, 29, 7, 3, 0),
+        new Pose(6.54, 23, 13, 29, 10, 31, 5, 4.1, .72),
+        new Pose(7.02, 16, 15, 17, 22, 24, 23, 3.8, .90),
+        new Pose(7.54, 11, 13, 7, 19, 1, 16, 3.0, .66),
+        new Pose(7.91, -1, 15, -3, 15, -5, 14, 2.5, 0),
+        new Pose(9.05, 28, 25, 30, 22, 32, 21, 2.8, 0),
+        new Pose(9.56, 26, 23, 30, 21, 31, 18, 3.6, .78),
+        new Pose(10, 23, 26, 26, 30, 29, 32, 3.5, .61)
+    };
+
+    private static readonly DependencyProperty PhaseProperty = DependencyProperty.Register(
+        "Phase", typeof(double), typeof(RefreshAnimation),
+        new FrameworkPropertyMetadata(1.9, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    private static readonly Brush RibbonBrush = CreateBrush();
+
+    private static Brush CreateBrush()
+    {
+        var brush = new RadialGradientBrush { RadiusX = .65, RadiusY = .65 };
+        brush.GradientStops.Add(new GradientStop(Color.FromRgb(91, 254, 77), 0));
+        brush.GradientStops.Add(new GradientStop(Color.FromRgb(23, 240, 145), .46));
+        brush.GradientStops.Add(new GradientStop(Color.FromRgb(15, 224, 199), .74));
+        brush.GradientStops.Add(new GradientStop(Color.FromRgb(97, 209, 240), 1));
+        brush.Freeze();
+        return brush;
     }
 
     public static void Attach(Window window)
     {
-        window.Loaded += delegate {
-            var root = window.Content as UIElement;
-            var layer = root == null ? null : AdornerLayer.GetAdornerLayer(root);
-            if (layer != null) layer.Add(new RefreshAnimation(root, window));
+        var host = (Grid)window.FindName("RefreshFlow");
+        var icon = new RefreshAnimation { Effect = new BlurEffect { Radius = 1.15 } };
+        host.Children.Add(icon);
+        var motion = new DoubleAnimation(0, Period, TimeSpan.FromSeconds(Period)) {
+            RepeatBehavior = RepeatBehavior.Forever
         };
-    }
-
-    private void SettingsChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == "ClientAreaAnimation") UpdateRendering();
-    }
-
-    private void UpdateRendering()
-    {
-        bool shouldRun = window.IsVisible && window.WindowState != WindowState.Minimized && SystemParameters.ClientAreaAnimation;
-        if (shouldRun && !running) { previous = clock.Elapsed; CompositionTarget.Rendering += RenderFrame; running = true; }
-        else if (!shouldRun) { Stop(); InvalidateVisual(); }
-    }
-
-    private void Stop()
-    {
-        if (running) { CompositionTarget.Rendering -= RenderFrame; running = false; }
-    }
-
-    private void OnMouseMove(object sender, MouseEventArgs e)
-    {
-        DependencyObject node = e.OriginalSource as DependencyObject;
-        while (node != null && node != window)
-        {
-            var cell = node as DataGridCell;
-            if (cell != null) { SetTarget(cell, 4 + (cell.Column == null ? 0 : cell.Column.DisplayIndex)); return; }
-            var element = node as FrameworkElement;
-            if (element != null)
-            {
-                if (element.Name == "SearchBox") { SetTarget(element, 1); return; }
-                if (element.Name == "RefreshButton") { SetTarget(element, 0); return; }
-                if (element.Name == "AllowButton") { SetTarget(element, 2); return; }
-                if (element.Name == "BlockButton") { SetTarget(element, 3); return; }
-            }
-            var visual = node as Visual;
-            node = visual != null ? VisualTreeHelper.GetParent(visual) : LogicalTreeHelper.GetParent(node);
-        }
-        SetTarget(refresh, 0);
-    }
-
-    private void SetTarget(FrameworkElement element, double shape)
-    {
-        if (!element.IsVisible) return;
-        target = element; kind = shape;
-        if (!SystemParameters.ClientAreaAnimation) InvalidateVisual();
-    }
-
-    private Point Destination()
-    {
-        try {
-            if (target == null || !target.IsVisible || target.ActualWidth <= 0) target = refresh;
-            Point p = target.TranslatePoint(new Point(target.ActualWidth / 2, target.ActualHeight / 2), this);
-            if (kind >= 4) p = target.TranslatePoint(new Point(Math.Min(22, target.ActualWidth / 2), target.ActualHeight / 2), this);
-            return p;
-        } catch (InvalidOperationException) { return position; }
-    }
-
-    private void RenderFrame(object sender, EventArgs e)
-    {
-        TimeSpan now = clock.Elapsed;
-        double dt = Math.Min(.1, Math.Max(0, (now - previous).TotalSeconds)); previous = now;
-        Point dest = Destination();
-        if (!positioned) { position = dest; positioned = true; }
-        double blend = 1 - Math.Exp(-dt * 8);
-        position += (dest - position) * blend;
-        currentKind += (kind - currentKind) * (1 - Math.Exp(-dt * 5));
-        InvalidateVisual();
+        motion.Freeze();
+        Action update = delegate {
+            bool animate = icon.IsVisible && window.WindowState != WindowState.Minimized &&
+                           SystemParameters.ClientAreaAnimation;
+            icon.BeginAnimation(PhaseProperty, animate ? motion : null);
+        };
+        System.ComponentModel.PropertyChangedEventHandler settingsChanged = (sender, e) => {
+            if (e.PropertyName == "ClientAreaAnimation") update();
+        };
+        icon.IsVisibleChanged += (sender, e) => update();
+        window.StateChanged += (sender, e) => update();
+        window.Loaded += (sender, e) => SystemParameters.StaticPropertyChanged += settingsChanged;
+        window.Closed += (sender, e) => SystemParameters.StaticPropertyChanged -= settingsChanged;
+        update();
     }
 
     protected override void OnRender(DrawingContext dc)
     {
-        base.OnRender(dc);
-        if (!positioned) { position = Destination(); positioned = true; }
-        double t = SystemParameters.ClientAreaAnimation ? clock.Elapsed.TotalSeconds : 0;
-        double shape = currentKind;
-        double radius = 8 + 2 * Math.Sin(t * 1.7 + shape);
-        double angle = t * (1.0 + .11 * shape);
-        dc.PushTransform(new TranslateTransform(position.X, position.Y));
-        dc.PushOpacity(.78);
-        for (int i = 0; i < 3; i++)
+        double time = (double)GetValue(PhaseProperty);
+        DrawFlow(dc, Companion, time);
+        DrawFlow(dc, MainFlow, time);
+    }
+
+    private static void DrawFlow(DrawingContext dc, Pose[] poses, double time)
+    {
+        int i = 0;
+        while (i < poses.Length - 2 && time > poses[i + 1].Time) i++;
+        Pose a = poses[i], b = poses[i + 1];
+        if (a.Opacity == 0 && b.Opacity == 0) return;
+        double t = (time - a.Time) / (b.Time - a.Time);
+        double opacity = a.Opacity + (b.Opacity - a.Opacity) * t;
+        // A periodic cubic spline keeps velocity continuous through each pose.
+        Pose previous = i == 0 ? poses[poses.Length - 2] : poses[i - 1];
+        Pose next = i + 2 == poses.Length ? poses[1] : poses[i + 2];
+        double dt = b.Time - a.Time;
+        double incoming = dt / (b.Time - previous.Time + (i == 0 ? Period : 0));
+        double outgoing = dt / (next.Time - a.Time + (i + 2 == poses.Length ? Period : 0));
+        Point tail = Spline(previous.Tail, a.Tail, b.Tail, next.Tail, t, incoming, outgoing);
+        Point bend = Spline(previous.Bend, a.Bend, b.Bend, next.Bend, t, incoming, outgoing);
+        Point tip = Spline(previous.Tip, a.Tip, b.Tip, next.Tip, t, incoming, outgoing);
+        double width = a.Width + (b.Width - a.Width) * t;
+
+        // Sweep a soft, tapered outline around the moving quadratic spine.
+        var shape = new StreamGeometry();
+        using (var ctx = shape.Open())
         {
-            double a = angle + i * 2.094 + shape * .55;
-            double spread = radius + i * 2;
-            var geometry = new StreamGeometry();
-            using (var ctx = geometry.Open()) {
-                Point start = new Point(Math.Cos(a) * spread, Math.Sin(a) * spread * .65);
-                ctx.BeginFigure(start, false, false);
-                ctx.BezierTo(new Point(Math.Cos(a + .8) * (spread + 8), Math.Sin(a + .8) * (spread + 5)),
-                    new Point(Math.Cos(a + 1.7 + .2 * Math.Sin(t)) * (spread + 3), Math.Sin(a + 1.7) * (spread + 4)),
-                    new Point(Math.Cos(a + 2.5) * spread * .6, Math.Sin(a + 2.5) * spread * .6), true, false);
+            const int count = 40;
+            for (int j = 0; j < count; j++)
+            {
+                double angle = 2 * Math.PI * j / count;
+                double u = (1 - Math.Cos(angle)) * .5;
+                Point left = tail + (bend - tail) * u;
+                Point right = bend + (tip - bend) * u;
+                Point center = left + (right - left) * u;
+                Vector tangent = right - left;
+                if (tangent.LengthSquared < .000001) tangent = tip - tail;
+                double radius = width * Math.Sin(angle) * (1.2 - .3 * u);
+                Vector normal = new Vector(-tangent.Y, tangent.X) / Math.Max(.001, tangent.Length);
+                Point edge = center + normal * radius;
+                if (j == 0) ctx.BeginFigure(edge, true, true);
+                else ctx.LineTo(edge, true, true);
             }
-            geometry.Freeze();
-            var brush = new LinearGradientBrush(Color.FromRgb(255, 65, 66), Color.FromRgb(67, 239, 133), new Point(0, 0), new Point(1, 1));
-            brush.GradientStops.Insert(1, new GradientStop(Color.FromRgb(255, 190, 60), .5));
-            brush.Freeze();
-            var pen = new Pen(brush, 2.4 + .7 * Math.Sin(t * 2 + i + shape)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            pen.Freeze();
-            dc.DrawGeometry(null, pen, geometry);
         }
-        dc.Pop(); dc.Pop();
+        shape.Freeze();
+        dc.PushOpacity(opacity);
+        dc.DrawGeometry(RibbonBrush, null, shape);
+        dc.Pop();
+    }
+
+    private static Point Spline(Point prev, Point a, Point b, Point next, double t,
+                                double incoming, double outgoing)
+    {
+        double s = 1 - t;
+        return a + (b - a) * (t * t * (3 - 2 * t))
+                 + (b - prev) * (incoming * t * s * s)
+                 - (next - a) * (outgoing * t * t * s);
     }
 }
