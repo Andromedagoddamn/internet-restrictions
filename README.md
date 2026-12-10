@@ -4,8 +4,6 @@ A lightweight Windows utility that lets you block or restore network access for 
 
 On Windows 11 22H2 or later, the window uses the system's acrylic backdrop when transparency effects are enabled. Other configurations use a solid dark background.
 
-The refresh animation follows the pointer between the search field, action buttons, and list cells. It spreads into a red-to-green wave across wide controls, with a different rhythm for each control and column. It respects the Windows animation setting.
-
 **[Download for Windows](https://github.com/Andromedagoddamn/internet-restrictions/releases/latest/download/InternetRestrictions.exe)**
 
 ![Main window showing the application list and access control buttons](docs/screenshots/applications.png)
@@ -13,7 +11,7 @@ The refresh animation follows the pointer between the search field, action butto
 ## How to Use
 
 1. Run **InternetRestrictions.exe** (or the latest build from `builds/`) and approve the administrator elevation prompt.
-2. Select an application by its process name and executable path. Use the search field to find a process by name, path, or PID. If you just launched it, click the animated **Refresh applications** button beside the search field.
+2. Select an application by its process name and executable path. Use the search field to find a process by name, path, or PID. If you just launched it, click the **Refresh applications** button beside the search field.
 3. Click **Block Internet**. The last column shows whether the application has a block rule created by Internet Restrictions.
 4. To restore access, select the same application and click **Allow Internet**.
 

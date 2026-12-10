@@ -246,7 +246,7 @@
                 </Border>
                 <Button x:Name="RefreshButton" Grid.Column="3" Style="{StaticResource ButtonBase}" Width="40" Height="40"
                         Padding="0" ToolTip="Refresh applications" AutomationProperties.Name="Refresh applications">
-                    <Path x:Name="RefreshGlyph" Width="15" Height="15" Stretch="Uniform" Opacity="0"
+                    <Path x:Name="RefreshGlyph" Width="15" Height="15" Stretch="Uniform"
                           IsHitTestVisible="False" Stroke="{DynamicResource IconBrush}" StrokeThickness="1.5"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           Data="M 14,6 A 6,6 0 1 0 14,11 M 14,2 L 14,6 L 10,6"/>
