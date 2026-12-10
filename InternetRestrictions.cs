@@ -26,8 +26,6 @@ public sealed class AppRow
 
 internal static class Program
 {
-    private const string Prefix = "InternetRestrictions - ";
-
     [STAThread]
     private static void Main()
     {
@@ -148,38 +146,8 @@ internal static class Program
             {
                 status.Text = "Loading applications...";
                 Window.Cursor = System.Windows.Input.Cursors.Wait;
-                var blocked = GetBlockedPaths();
-                var rows = new List<AppRow>();
-
-                foreach (var process in Process.GetProcesses())
-                {
-                    try
-                    {
-                        string path = process.MainModule.FileName;
-                        rows.Add(new AppRow
-                        {
-                            Name = process.ProcessName,
-                            PID = process.Id.ToString(),
-                            Path = path,
-                            Blocked = blocked.Contains(path)
-                        });
-                    }
-                    catch { }
-                    finally { process.Dispose(); }
-                }
-
-                var runningPaths = new HashSet<string>(rows.Select(row => row.Path), StringComparer.OrdinalIgnoreCase);
-                foreach (string path in blocked)
-                {
-                    if (!runningPaths.Contains(path))
-                        rows.Add(new AppRow { Name = Path.GetFileNameWithoutExtension(path), PID = "", Path = path, Blocked = true });
-                }
-
-                var uniqueRows = rows
-                    .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
-                    .GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
-                    .Select(group => group.First())
-                    .ToList();
+                var blocked = FirewallRules.GetBlockedPaths();
+                var uniqueRows = AppCatalog.GetRows(blocked);
                 itemsView = CollectionViewSource.GetDefaultView(uniqueRows);
                 itemsView.Filter = MatchesSearch;
                 grid.ItemsSource = itemsView;
@@ -250,7 +218,7 @@ internal static class Program
 
             try
             {
-                SetBlocked(row.Path, shouldBlock);
+                FirewallRules.SetBlocked(row.Path, shouldBlock);
                 if (RefreshApps())
                     status.Text = shouldBlock ? "Internet access blocked" : "Internet access allowed";
             }
@@ -263,7 +231,60 @@ internal static class Program
         }
     }
 
-    private static HashSet<string> GetBlockedPaths()
+}
+
+internal static class AppCatalog
+{
+    public static List<AppRow> GetRows(HashSet<string> blockedPaths)
+    {
+        var running = new List<AppRow>();
+        foreach (var process in Process.GetProcesses())
+        {
+            try
+            {
+                running.Add(new AppRow
+                {
+                    Name = process.ProcessName,
+                    PID = process.Id.ToString(),
+                    Path = process.MainModule.FileName
+                });
+            }
+            catch { }
+            finally { process.Dispose(); }
+        }
+        return BuildRows(running, blockedPaths);
+    }
+
+    internal static List<AppRow> BuildRows(IEnumerable<AppRow> running, HashSet<string> blockedPaths)
+    {
+        var rows = new List<AppRow>();
+        var runningPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var row in running)
+        {
+            row.Blocked = blockedPaths.Contains(row.Path);
+            rows.Add(row);
+            runningPaths.Add(row.Path);
+        }
+
+        foreach (string path in blockedPaths)
+        {
+            if (!runningPaths.Contains(path))
+                rows.Add(new AppRow { Name = Path.GetFileNameWithoutExtension(path), PID = "", Path = path, Blocked = true });
+        }
+
+        return rows
+            .OrderBy(row => row.Name, StringComparer.CurrentCultureIgnoreCase)
+            .GroupBy(row => row.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(group => group.First())
+            .ToList();
+    }
+}
+
+internal static class FirewallRules
+{
+    private const string Prefix = "InternetRestrictions - ";
+
+    public static HashSet<string> GetBlockedPaths()
     {
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"));
@@ -277,7 +298,7 @@ internal static class Program
         return result;
     }
 
-    private static void SetBlocked(string path, bool block)
+    public static void SetBlocked(string path, bool block)
     {
         dynamic policy = Activator.CreateInstance(Type.GetTypeFromProgID("HNetCfg.FwPolicy2"));
         string baseName = RuleName(path);
