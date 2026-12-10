@@ -191,14 +191,12 @@
         <Style x:Key="NameText" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-            <Setter Property="ToolTip" Value="{Binding Name}"/>
         </Style>
         <Style x:Key="SecondaryText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         </Style>
         <Style x:Key="PathText" TargetType="TextBlock" BasedOn="{StaticResource SecondaryText}">
-            <Setter Property="ToolTip" Value="{Binding Path}"/>
         </Style>
     </Window.Resources>
 
@@ -283,8 +281,7 @@
                                                 </Style.Triggers>
                                             </Style>
                                         </Border.Style>
-                                        <TextBlock FontSize="12" FontWeight="SemiBold"
-                                                   ToolTip="Status of rules created by Internet Restrictions">
+                                        <TextBlock FontSize="12" FontWeight="SemiBold">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="Text" Value="No rule"/>
