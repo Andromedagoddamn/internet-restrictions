@@ -30,7 +30,7 @@ Both screenshots show the interface with a sample list of processes.
 
 ## Running the PowerShell Version
 
-Keep `MainWindow.xaml`, `AppearanceWindow.xaml`, `SmoothScroll.cs`, `AppearanceSettings.cs`, and `RefreshAnimation.cs` alongside the script. Open Windows PowerShell as Administrator in the project directory and run:
+Keep both XAML files and all four C# files alongside the script. The script runs the same application code as the executable. Open Windows PowerShell as Administrator in the project directory and run:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\InternetRestrictions.ps1
@@ -56,3 +56,13 @@ if (Test-Path "builds\InternetRestrictions$buildNumber.exe") { throw "Build alre
   "/reference:$framework\WPF\WindowsBase.dll" `
   "/reference:$framework\System.Xaml.dll" InternetRestrictions.cs SmoothScroll.cs AppearanceSettings.cs RefreshAnimation.cs
 ```
+
+## Measuring Performance
+
+Use the benchmark script with a baseline executable and a new build. For example, use the [1.4.5 release](https://github.com/Andromedagoddamn/internet-restrictions/releases/tag/v1.4.5) as the baseline:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\tools\Measure-Performance.ps1 -Baseline .\builds\InternetRestrictions36.exe -Candidate .\builds\InternetRestrictions41.exe -MeasureCim
+```
+
+Startup timings cover window creation through the first WPF render and through the first populated list. Each startup sample uses a fresh process. Warm timings separate a complete refresh from the time its initial call occupies the UI thread. The optional CIM comparison measures the former PowerShell firewall query. The script reads real process and rule data, checks that the two builds report the same blocked paths, and makes no firewall changes.

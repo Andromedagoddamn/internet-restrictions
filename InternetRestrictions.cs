@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -15,6 +15,7 @@ using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 public sealed class AppRow
 {
@@ -24,14 +25,19 @@ public sealed class AppRow
     public bool Blocked { get; set; }
 }
 
-internal static class Program
+public static class InternetRestrictionsApp
 {
     [STAThread]
     private static void Main()
     {
         var application = new Application();
-        var mainWindow = new MainWindow();
+        var mainWindow = new MainWindow(null);
         application.Run(mainWindow.Window);
+    }
+
+    public static void RunFromSource(string directory)
+    {
+        new MainWindow(directory).Window.ShowDialog();
     }
 
     private sealed class MainWindow
@@ -42,7 +48,16 @@ internal static class Program
         private readonly TextBlock status;
         private readonly Button allow;
         private readonly Button block;
+        private readonly Button refresh;
+        private readonly AppCatalog catalog = new AppCatalog();
+        private Task<Tuple<List<AppRow>, HashSet<string>>> initialSnapshot;
+        private List<AppRow> running;
         private ICollectionView itemsView;
+        private string query = "";
+        private bool busy;
+        private bool closed;
+        private bool writingRules;
+        private bool closeAfterWrite;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct Margins
@@ -61,9 +76,12 @@ internal static class Program
 
         public Window Window { get; private set; }
 
-        public MainWindow()
+        public MainWindow(string directory)
         {
-            using (var markup = Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml"))
+            initialSnapshot = ReadSnapshotAsync();
+            using (var markup = directory == null
+                ? Assembly.GetExecutingAssembly().GetManifestResourceStream("MainWindow.xaml")
+                : File.OpenRead(Path.Combine(directory, "MainWindow.xaml")))
                 Window = (Window)XamlReader.Load(markup);
 
             grid = (DataGrid)Window.FindName("ApplicationsGrid");
@@ -77,18 +95,25 @@ internal static class Program
             status = (TextBlock)Window.FindName("StatusText");
             allow = (Button)Window.FindName("AllowButton");
             block = (Button)Window.FindName("BlockButton");
-            var refresh = (Button)Window.FindName("RefreshButton");
+            refresh = (Button)Window.FindName("RefreshButton");
             RefreshAnimation.Attach(Window);
 
             Window.SourceInitialized += (sender, e) => ConfigureBackdrop();
-            Window.Loaded += (sender, e) => RefreshApps();
-            refresh.Click += (sender, e) => RefreshApps();
-            allow.Click += (sender, e) => ChangeSelected(false);
-            block.Click += (sender, e) => ChangeSelected(true);
+            Window.Loaded += async (sender, e) => await RefreshApps();
+            Window.Closing += (sender, e) =>
+            {
+                if (!writingRules) return;
+                e.Cancel = true;
+                closeAfterWrite = true;
+            };
+            Window.Closed += (sender, e) => closed = true;
+            refresh.Click += async (sender, e) => await RefreshApps();
+            allow.Click += async (sender, e) => await ChangeSelected(false);
+            block.Click += async (sender, e) => await ChangeSelected(true);
             search.TextChanged += (sender, e) => ApplySearch();
             grid.SelectionChanged += (sender, e) => UpdateActions();
             UpdateActions();
-            AppearanceSettings.Attach(Window, null);
+            AppearanceSettings.Attach(Window, directory == null ? null : Path.Combine(directory, "AppearanceWindow.xaml"));
         }
 
         private void ConfigureBackdrop()
@@ -137,60 +162,74 @@ internal static class Program
             }
         }
 
-        private bool RefreshApps()
+        private Task<Tuple<List<AppRow>, HashSet<string>>> ReadSnapshotAsync()
         {
-            var selected = grid.SelectedItem as AppRow;
-            string selectedPath = selected == null ? null : selected.Path;
+            return Task.Run(() => Tuple.Create(catalog.GetRunning(), FirewallRules.GetBlockedPaths()));
+        }
+
+        private async Task RefreshApps()
+        {
+            if (busy) return;
+            StartOperation("Loading applications...");
 
             try
             {
-                status.Text = "Loading applications...";
-                Window.Cursor = System.Windows.Input.Cursors.Wait;
-                var blocked = FirewallRules.GetBlockedPaths();
-                var uniqueRows = AppCatalog.GetRows(blocked);
-                itemsView = CollectionViewSource.GetDefaultView(uniqueRows);
-                itemsView.Filter = MatchesSearch;
-                grid.ItemsSource = itemsView;
-
-                if (selectedPath != null)
-                    grid.SelectedItem = uniqueRows.FirstOrDefault(row => String.Equals(row.Path, selectedPath, StringComparison.OrdinalIgnoreCase));
-                if (grid.SelectedItem == null && grid.Items.Count > 0)
-                    grid.SelectedIndex = 0;
-
-                UpdateStatus();
-                UpdateActions();
-                return true;
+                var pending = initialSnapshot ?? ReadSnapshotAsync();
+                initialSnapshot = null;
+                var snapshot = await pending;
+                if (closed) return;
+                running = snapshot.Item1;
+                ReplaceRows(snapshot.Item2);
             }
             catch (Exception ex)
             {
+                if (closed) return;
                 status.Text = "Could not load applications";
                 ShowError(ex);
-                return false;
             }
-            finally { Window.Cursor = null; }
+            finally { FinishOperation(); }
+        }
+
+        private void ReplaceRows(HashSet<string> blocked)
+        {
+            var selected = grid.SelectedItem as AppRow;
+            var rows = AppCatalog.BuildRows(running, blocked);
+            itemsView = CollectionViewSource.GetDefaultView(rows);
+            itemsView.Filter = MatchesSearch;
+            grid.ItemsSource = itemsView;
+
+            if (selected != null)
+                grid.SelectedItem = rows.FirstOrDefault(row => String.Equals(row.Path, selected.Path, StringComparison.OrdinalIgnoreCase));
+            SelectFirstIfEmpty();
+            UpdateStatus();
         }
 
         private bool MatchesSearch(object item)
         {
             var row = item as AppRow;
             if (row == null) return false;
-            string query = search.Text.Trim();
             return query.Length == 0
                 || row.Name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
                 || row.Path.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
-                || row.PID.ToString().IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+                || row.PID.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         private void ApplySearch()
         {
             placeholder.Visibility = String.IsNullOrEmpty(search.Text) ? Visibility.Visible : Visibility.Collapsed;
+            query = search.Text.Trim();
             if (itemsView == null) return;
 
             itemsView.Refresh();
+            SelectFirstIfEmpty();
+            if (!busy) UpdateStatus();
+            UpdateActions();
+        }
+
+        private void SelectFirstIfEmpty()
+        {
             if (grid.SelectedItem == null && grid.Items.Count > 0)
                 grid.SelectedIndex = 0;
-            UpdateStatus();
-            UpdateActions();
         }
 
         private void UpdateStatus()
@@ -203,26 +242,59 @@ internal static class Program
         private void UpdateActions()
         {
             var selected = grid.SelectedItem as AppRow;
-            bool hasSelection = selected != null;
-            allow.IsEnabled = hasSelection;
-            block.IsEnabled = hasSelection;
-            bool showAllowAsPrimary = hasSelection && selected.Blocked;
+            allow.IsEnabled = !busy && selected != null;
+            block.IsEnabled = allow.IsEnabled;
+            refresh.IsEnabled = !busy;
+            bool showAllowAsPrimary = selected != null && selected.Blocked;
             allow.Style = (Style)Window.FindResource(showAllowAsPrimary ? "PrimaryButton" : "ButtonBase");
             block.Style = (Style)Window.FindResource(showAllowAsPrimary ? "ButtonBase" : "PrimaryButton");
         }
 
-        private void ChangeSelected(bool shouldBlock)
+        private async Task ChangeSelected(bool shouldBlock)
         {
             var row = grid.SelectedItem as AppRow;
-            if (row == null) return;
+            if (busy || row == null) return;
+            writingRules = true;
+            StartOperation(shouldBlock ? "Blocking internet access..." : "Allowing internet access...");
 
             try
             {
-                FirewallRules.SetBlocked(row.Path, shouldBlock);
-                if (RefreshApps())
+                var blocked = await Task.Run(() =>
+                {
+                    FirewallRules.SetBlocked(row.Path, shouldBlock);
+                    return FirewallRules.GetBlockedPaths();
+                });
+                ReplaceRows(blocked);
+                if (blocked.Contains(row.Path) == shouldBlock)
                     status.Text = shouldBlock ? "Internet access blocked" : "Internet access allowed";
+                else
+                    status.Text = "Could not update internet access";
             }
-            catch (Exception ex) { ShowError(ex); }
+            catch (Exception ex)
+            {
+                if (closed) return;
+                status.Text = "Could not update internet access";
+                ShowError(ex);
+            }
+            finally
+            {
+                writingRules = false;
+                FinishOperation();
+                if (closeAfterWrite) Window.Close();
+            }
+        }
+
+        private void StartOperation(string message)
+        {
+            busy = true;
+            status.Text = message;
+            UpdateActions();
+        }
+
+        private void FinishOperation()
+        {
+            busy = false;
+            if (!closed) UpdateActions();
         }
 
         private static void ShowError(Exception ex)
@@ -233,26 +305,142 @@ internal static class Program
 
 }
 
-internal static class AppCatalog
+internal sealed class AppCatalog
 {
-    public static List<AppRow> GetRows(HashSet<string> blockedPaths)
+    private const int QueryInformationAndReadMemory = 0x0410;
+    private const int QueryLimitedInformation = 0x1000;
+    private const int InsufficientBuffer = 122;
+    private const int MaxPathCapacity = 32768;
+    private const int ListModulesAll = 3;
+    private Dictionary<int, CachedProcess> previous = new Dictionary<int, CachedProcess>();
+
+    private sealed class CachedProcess
     {
-        var running = new List<AppRow>();
-        foreach (var process in Process.GetProcesses())
+        public readonly long CreationTime;
+        public readonly AppRow Row;
+
+        public CachedProcess(long creationTime, AppRow row)
         {
-            try
-            {
-                running.Add(new AppRow
-                {
-                    Name = process.ProcessName,
-                    PID = process.Id.ToString(),
-                    Path = process.MainModule.FileName
-                });
-            }
-            catch { }
-            finally { process.Dispose(); }
+            CreationTime = creationTime;
+            Row = row;
         }
-        return BuildRows(running, blockedPaths);
+    }
+
+    [DllImport("psapi.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumProcesses([Out] int[] ids, int bufferBytes, out int returnedBytes);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern SafeProcessHandle OpenProcess(int access, bool inherit, int id);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetProcessTimes(SafeProcessHandle process, out long creation, out long exit,
+        out long kernel, out long user);
+
+    [DllImport("psapi.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumProcessModulesEx(SafeProcessHandle process, out IntPtr module,
+        int bufferBytes, out int returnedBytes, int filter);
+
+    [DllImport("psapi.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetModuleFileNameEx(SafeProcessHandle process, IntPtr module, StringBuilder path, int length);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool QueryFullProcessImageName(SafeProcessHandle process, int flags, StringBuilder path, ref int length);
+
+    public List<AppRow> GetRunning()
+    {
+        var ids = new int[512];
+        int bytes;
+        while (true)
+        {
+            int capacity = ids.Length * sizeof(int);
+            if (!EnumProcesses(ids, capacity, out bytes))
+                throw new Win32Exception(Marshal.GetLastWin32Error());
+            if (bytes < capacity) break;
+            ids = new int[ids.Length * 2];
+        }
+
+        var rows = new List<AppRow>();
+        var next = new Dictionary<int, CachedProcess>(previous.Count);
+        var buffer = new StringBuilder(512);
+        for (int i = 0; i < bytes / sizeof(int); i++)
+        {
+            int id = ids[i];
+            if (id == 0) continue;
+
+            bool canReadModules;
+            using (var process = OpenForCatalog(id, out canReadModules))
+            {
+                if (process.IsInvalid) continue;
+
+                long creation, exit, kernel, user;
+                bool hasCreationTime = GetProcessTimes(process, out creation, out exit, out kernel, out user);
+                CachedProcess cached;
+                if (hasCreationTime && previous.TryGetValue(id, out cached) && cached.CreationTime == creation)
+                {
+                    next.Add(id, cached);
+                    rows.Add(cached.Row);
+                    continue;
+                }
+
+                // The module name retains the launch path when the executable is behind a junction.
+                string modulePath = canReadModules ? ReadModulePath(process, buffer) : null;
+                string path = modulePath ?? ReadImagePath(process, buffer);
+                if (path == null) continue;
+                var row = new AppRow { Name = Path.GetFileNameWithoutExtension(path), PID = id.ToString(), Path = path };
+                rows.Add(row);
+                if (hasCreationTime && modulePath != null)
+                    next.Add(id, new CachedProcess(creation, row));
+            }
+        }
+        previous = next;
+        return rows;
+    }
+
+    private static SafeProcessHandle OpenForCatalog(int id, out bool canReadModules)
+    {
+        var process = OpenProcess(QueryInformationAndReadMemory, false, id);
+        canReadModules = !process.IsInvalid;
+        if (canReadModules) return process;
+        process.Dispose();
+        return OpenProcess(QueryLimitedInformation, false, id);
+    }
+
+    private static string ReadModulePath(SafeProcessHandle process, StringBuilder buffer)
+    {
+        IntPtr module;
+        int bytes;
+        // Only the first module is needed, even when Windows reports more modules.
+        if (!EnumProcessModulesEx(process, out module, IntPtr.Size, out bytes, ListModulesAll) ||
+            bytes < IntPtr.Size || module == IntPtr.Zero)
+            return null;
+
+        while (true)
+        {
+            int capacity = buffer.Capacity;
+            int length = GetModuleFileNameEx(process, module, buffer, capacity);
+            if (length == 0) return null;
+            if (length < capacity - 1) return buffer.ToString();
+            if (capacity >= MaxPathCapacity) return null;
+            buffer.Capacity = Math.Min(MaxPathCapacity, capacity * 2);
+        }
+    }
+
+    private static string ReadImagePath(SafeProcessHandle process, StringBuilder buffer)
+    {
+        while (true)
+        {
+            int length = buffer.Capacity;
+            if (QueryFullProcessImageName(process, 0, buffer, ref length))
+                return buffer.ToString();
+
+            if (Marshal.GetLastWin32Error() != InsufficientBuffer || buffer.Capacity >= MaxPathCapacity)
+                return null;
+            buffer.Capacity = Math.Min(MaxPathCapacity, buffer.Capacity * 2);
+        }
     }
 
     internal static List<AppRow> BuildRows(IEnumerable<AppRow> running, HashSet<string> blockedPaths)
@@ -261,8 +449,7 @@ internal static class AppCatalog
         var runningPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var row in running)
         {
-            row.Blocked = blockedPaths.Contains(row.Path);
-            rows.Add(row);
+            rows.Add(new AppRow { Name = row.Name, PID = row.PID, Path = row.Path, Blocked = blockedPaths.Contains(row.Path) });
             runningPaths.Add(row.Path);
         }
 
@@ -291,8 +478,9 @@ internal static class FirewallRules
         foreach (dynamic rule in policy.Rules)
         {
             string name = rule.Name as string;
+            if (name == null || !name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase)) continue;
             string path = rule.ApplicationName as string;
-            if (name != null && name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) && !String.IsNullOrWhiteSpace(path) && (int)rule.Action == 0)
+            if (!String.IsNullOrWhiteSpace(path) && (int)rule.Action == 0)
                 result.Add(path);
         }
         return result;
