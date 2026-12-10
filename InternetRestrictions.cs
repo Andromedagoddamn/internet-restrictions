@@ -86,6 +86,7 @@ public static class InternetRestrictionsApp
 
             grid = (DataGrid)Window.FindName("ApplicationsGrid");
             SmoothScroll.Attach(grid);
+            HoverTextScroll.Attach(grid);
             grid.SizeChanged += delegate
             {
                 grid.Clip = new RectangleGeometry(new Rect(0, 0, grid.ActualWidth, grid.ActualHeight), 13, 13);

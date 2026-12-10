@@ -261,12 +261,32 @@
                           SelectionUnit="FullRow" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                           ScrollViewer.VerticalScrollBarVisibility="Auto">
                     <DataGrid.Columns>
-                        <DataGridTextColumn Header="Application" Binding="{Binding Name}" Width="190"
-                                            ElementStyle="{StaticResource NameText}"/>
+                        <DataGridTemplateColumn Header="Application" Width="190" SortMemberPath="Name" ClipboardContentBinding="{Binding Name}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid Name="HoverTextViewport" Background="Transparent" ClipToBounds="True">
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource NameText}"/>
+                                        <Canvas Visibility="Collapsed" IsHitTestVisible="False">
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource NameText}" TextTrimming="None"/>
+                                        </Canvas>
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTextColumn Header="PID" Binding="{Binding PID}" Width="80"
                                             ElementStyle="{StaticResource SecondaryText}"/>
-                        <DataGridTextColumn Header="Path" Binding="{Binding Path}" Width="*"
-                                            ElementStyle="{StaticResource PathText}"/>
+                        <DataGridTemplateColumn Header="Path" Width="*" SortMemberPath="Path" ClipboardContentBinding="{Binding Path}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Grid Name="HoverTextViewport" Background="Transparent" ClipToBounds="True">
+                                        <TextBlock Text="{Binding Path}" Style="{StaticResource PathText}"/>
+                                        <Canvas Visibility="Collapsed" IsHitTestVisible="False">
+                                            <TextBlock Text="{Binding Path}" Style="{StaticResource PathText}" TextTrimming="None"/>
+                                        </Canvas>
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="Internet" Width="145">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>

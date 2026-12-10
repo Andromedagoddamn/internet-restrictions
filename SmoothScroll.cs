@@ -5,7 +5,104 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
+
+internal sealed class HoverTextScroll
+{
+    private static readonly TimeSpan Pause = TimeSpan.FromSeconds(3);
+    private readonly DispatcherTimer timer = new DispatcherTimer { Interval = Pause };
+    private Grid viewport;
+
+    public static void Attach(DataGrid grid)
+    {
+        new HoverTextScroll(grid);
+    }
+
+    private HoverTextScroll(DataGrid grid)
+    {
+        grid.MouseMove += OnMouseMove;
+        grid.MouseLeave += Reset;
+        timer.Tick += StartScroll;
+    }
+
+    private void OnMouseMove(object sender, MouseEventArgs e)
+    {
+        var element = e.OriginalSource as Visual;
+        Grid next = null;
+        while (element != null && element != sender)
+        {
+            var candidate = element as Grid;
+            if (candidate != null && candidate.Name == "HoverTextViewport")
+            {
+                next = candidate;
+                break;
+            }
+            element = VisualTreeHelper.GetParent(element) as Visual;
+        }
+        if (next == viewport) return;
+        Reset(sender, e);
+        if (next == null) return;
+        viewport = next;
+        viewport.MouseLeave += Reset;
+        viewport.Unloaded += Reset;
+        viewport.SizeChanged += Reset;
+        viewport.DataContextChanged += OnDataContextChanged;
+        timer.Start();
+    }
+
+    private void StartScroll(object sender, EventArgs e)
+    {
+        timer.Stop();
+        if (viewport == null || !viewport.IsMouseOver) return;
+        var label = (TextBlock)viewport.Children[0];
+        var canvas = (Canvas)viewport.Children[1];
+        var fullText = (TextBlock)canvas.Children[0];
+        canvas.Visibility = Visibility.Visible;
+        fullText.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double overflow = fullText.DesiredSize.Width - viewport.ActualWidth;
+        if (overflow <= 0.5)
+        {
+            canvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var duration = TimeSpan.FromSeconds(Math.Max(0.25, overflow / 85));
+        var animation = new DoubleAnimationUsingKeyFrames { RepeatBehavior = RepeatBehavior.Forever };
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(duration)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(-overflow, KeyTime.FromTimeSpan(duration + Pause)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(duration + Pause + duration)));
+        animation.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromTimeSpan(duration + Pause + duration + Pause)));
+
+        var translation = new TranslateTransform();
+        fullText.RenderTransform = translation;
+        label.Visibility = Visibility.Hidden;
+        translation.BeginAnimation(TranslateTransform.XProperty, animation);
+    }
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        Reset(sender, EventArgs.Empty);
+    }
+
+    private void Reset(object sender, EventArgs e)
+    {
+        timer.Stop();
+        if (viewport == null) return;
+        viewport.MouseLeave -= Reset;
+        viewport.Unloaded -= Reset;
+        viewport.SizeChanged -= Reset;
+        viewport.DataContextChanged -= OnDataContextChanged;
+        var canvas = (Canvas)viewport.Children[1];
+        var fullText = (TextBlock)canvas.Children[0];
+        var translation = fullText.RenderTransform as TranslateTransform;
+        if (translation != null) translation.BeginAnimation(TranslateTransform.XProperty, null);
+        fullText.ClearValue(UIElement.RenderTransformProperty);
+        canvas.Visibility = Visibility.Collapsed;
+        viewport.Children[0].Visibility = Visibility.Visible;
+        viewport = null;
+    }
+}
 
 public sealed class SmoothScroll
 {
